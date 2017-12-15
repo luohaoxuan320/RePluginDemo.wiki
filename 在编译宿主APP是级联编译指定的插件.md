@@ -2,7 +2,8 @@
 
 在宿主的build.gradle中添加如下代码
 
-`//定义打包是要参与编译的插件
+```
+//定义打包是要参与编译的插件
 def moduleName=[':pa':true]
 import com.android.build.gradle.api.ApplicationVariant
 android.applicationVariants.all{
@@ -36,11 +37,15 @@ android.applicationVariants.all{
         //先卸载，防止插件不及时更新
         variant.assemble.dependsOn variant.uninstall
 }
-`
+```
+
+
 同时需要调整插件中 关于提速对Replugin的gradle的处理
 
 插件的调整如下，通过自定义的gradle来判断添加
-`
+
+
+```
 class GreetingPlugin implements Plugin<Project> {
   void apply(Project project) {
 
@@ -53,16 +58,14 @@ class GreetingPlugin implements Plugin<Project> {
         println '===plugin=replugin-plugin-gradle==='
         project.plugins.apply('replugin-plugin-gradle')
         project.apply {
-          repluginPluginConfig {//配置replugin
+          repluginPluginConfig {
             // Name of 'App Module'，use '' if root dir is 'App Module'. ':app' as default.
-//            appModule = ':app'
           }
         }
       }
     }
   }
 }
-
 apply plugin: GreetingPlugin
 
-`
+```

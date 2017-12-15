@@ -161,3 +161,31 @@ fetchContext：插件的application 会被create and load。onCreate方法会被
 ### 2. 宿主的application里面需要配置 setUseHostClassIfNotFound(true)
 
 ![image.png](http://upload-images.jianshu.io/upload_images/1760078-a98c4ca8ef071ec4.png?imageMogr2/auto-orient/strip%7CimageView2/2/w/1240)
+
+
+[也可以参考官方Issue](https://github.com/Qihoo360/RePlugin/issues/353#issuecomment-329089626)
+
+RePlugin类中并没有getPluginContext()接口，您可以通过fetchContext接口来主动获取插件的Context，如果您的插件并没有被load过，仅仅是在宿主中使用插件的Fragment，请务必先fetchContext一次插件的Context。
+
+关于Fragment的使用，demo中有示例，如下：
+
+```
+   Context pluginContext = RePlugin.fetchContext("demo1");
+   if (pluginContext != null) {
+        ClassLoader d1ClassLoader = RePlugin.fetchClassLoader("demo1");//获取插件的ClassLoader
+        try {
+            Fragment fragment =
+                    d1ClassLoader
+                            .loadClass("com.qihoo360.replugin.sample.demo1.fragment.DemoCodeFragment")
+                            .asSubclass(Fragment.class)
+                            .newInstance();                                      //使用插件的Classloader获取指定Fragment实例
+            getSupportFragmentManager().beginTransaction().add(R.id.container2, fragment).commit(); //添加Fragment到UI
+        } catch (InstantiationException e) {
+            e.printStackTrace();
+        } catch (IllegalAccessException e) {
+            e.printStackTrace();
+        } catch (ClassNotFoundException e) {
+            e.printStackTrace();
+        }
+    }
+```

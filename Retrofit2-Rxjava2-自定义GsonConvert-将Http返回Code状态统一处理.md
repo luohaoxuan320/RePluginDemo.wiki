@@ -1,6 +1,6 @@
 # AOP 使用AspectJ
 
-本想使用AspectJ来给返回的HttpResult<Entity> 添加map，以判断HttpResult层的statueCode，只返回Entity给业务层。
+本想使用AspectJ 拦截Retrofit的注解定义，来给返回的HttpResult<Entity> 添加map，以判断HttpResult层的statueCode，只返回Entity给业务层。
 
 由于Retrofit API在定义时，已经指定返回Flowable<HttpResult<UserEntity>> 通过AspectJava强行返回Flowable<UserEntity>，会导致改接口在业务使用时的麻烦，定义的和实际返回的不一致，这个不太好处理。
 
@@ -174,3 +174,151 @@ public class NetApiException extends RuntimeException{
 }
 
 ```
+
+## 单元测试验证
+
+对于自定义的GsonConvert，想快速验证解析的流程和结果是否正确，工作的是否正常，如是使用OkHttp的Interceptor拦截器，拦截请求直接返回测试数据的json字符串，然后把经过自定义的GsonConvert返回的结果，通过TestSubscriber跟测试数据比对，校验是否一致
+
+
+```
+public class TestMyGsonConverte {
+
+  @Before
+  public void setUp(){
+  }
+
+  private Retrofit getRetrofit( final String responseString) {
+    return  new Retrofit.Builder().baseUrl(HOST)
+        .addConverterFactory(MyGsonConverterFactory.create())
+        .addCallAdapterFactory(RxJava2CallAdapterFactory.create())
+        .client(getOkHttpClient(responseString))
+        .build();
+  }
+  private OkHttpClient getOkHttpClient(final String responseString) {
+   return new OkHttpClient.Builder().addInterceptor( new Interceptor() {
+      @Override
+      public Response intercept(Chain chain) throws IOException {
+        Response response = new Response.Builder()
+              .code(200)
+              .message(responseString)
+              .request(chain.request())
+              .protocol(Protocol.HTTP_1_0)
+              .body(ResponseBody.create(MediaType.parse("application/json"), responseString.getBytes()))
+              .addHeader("content-type", "application/json")
+              .build();
+        return response;
+      }
+    }).build();
+  }
+  @Test
+  public void testLoginSuccess(){
+
+    //构造测试数据
+    final UserEntity userEntity = new UserEntity();
+    userEntity.setAddress("深圳南山");
+    userEntity.setUserName("lehow");
+    userEntity.setRealName("Lehow");
+    HttpResult<UserEntity> httpResult = new HttpResult<>();
+    httpResult.code = 1;
+    httpResult.msg = "请求成功";
+    httpResult.data = userEntity;
+
+    Gson gson = new Gson();
+    //将测试的数据，反序列化为json字符串
+    Retrofit retrofit = getRetrofit(gson.toJson(httpResult));
+    LoginApi loginApi = retrofit.create(LoginApi.class);
+
+    TestSubscriber<UserEntity> testSubscriber = loginApi.login("13212341234", "pass").test();
+
+    testSubscriber.assertSubscribed();
+    testSubscriber.assertValueCount(1);
+    //校验解析后的返回。检查预期是否一致
+    testSubscriber.assertValue(new Predicate<UserEntity>() {
+      @Override public boolean test(UserEntity entity) throws Exception {
+        if (entity.getUserName().equals(userEntity.getUserName())) {
+          return true;
+        }
+        return false;
+      }
+    });
+    //这种方式判断，需要重写UserEntity的 equal方法
+    //testSubscriber.assertValue(userEntity);
+
+  }
+
+
+  @Test
+  public void testLoginFailed(){
+
+    //构造测试数据
+    final UserEntity userEntity = new UserEntity();
+    userEntity.setAddress("深圳南山");
+    userEntity.setUserName("lehow");
+    userEntity.setRealName("Lehow");
+    HttpResult<UserEntity> httpResult = new HttpResult<>();
+    httpResult.code = 0;
+    httpResult.msg = "用户不存在";
+    httpResult.data = userEntity;
+
+    Gson gson = new Gson();
+    //将测试的数据，反序列化为json字符串
+    Retrofit retrofit = getRetrofit(gson.toJson(httpResult));
+    LoginApi loginApi = retrofit.create(LoginApi.class);
+
+    TestSubscriber<UserEntity> testSubscriber = loginApi.login("13212341234", "pass").test();
+
+    testSubscriber.assertSubscribed();
+
+    testSubscriber.assertError(new Predicate<Throwable>() {
+      @Override public boolean test(Throwable throwable) throws Exception {
+        if (throwable instanceof NetApiException) {
+          return true;
+        }
+        return false;
+      }
+    });
+
+    //校验解析后的返回，检查预期是否一致
+    testSubscriber.assertNever(new Predicate<UserEntity>() {
+      @Override public boolean test(UserEntity entity) throws Exception {
+        if (entity.getUserName().equals(userEntity.getUserName())) {
+          return true;
+        }
+        return false;
+      }
+    });
+    //这种方式判断，需要重写UserEntity的 equal方法
+    //testSubscriber.assertValue(userEntity);
+
+  }
+
+
+  //映射一个HttpResult，方便构造json字符串
+  public class HttpResult<T> {
+    private int code;
+    private String msg;
+    private T data;
+
+    public int getCode() {
+      return code;
+    }
+
+    public String getMsg() {
+      return msg;
+    }
+
+    public T getData() {
+      return data;
+    }
+
+  }
+}
+
+```
+
+
+参考链接：
+
+[深入浅出 Retrofit，这么牛逼的框架你们还不来看看](https://segmentfault.com/a/1190000005638577)
+
+[Android单元测试：使用本地数据测试Retrofit](https://blog.csdn.net/mq2553299/article/details/78471134)
